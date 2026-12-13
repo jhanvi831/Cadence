@@ -1,0 +1,6 @@
+{
+  "name": "Cadence — Offline Study Focus & Streak Tracker",
+  "description": "An offline-first study timer, streak builder, analytical tracker, and daily reflection journal with no login required.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
