@@ -38,9 +38,13 @@ export interface GoalSettings {
   reminderTime: string; // HH:MM
   morningKickoffEnabled: boolean;
   morningKickoffTime: string; // HH:MM
+  nudgeIntervalMinutes?: number; // 0 = off, else repeat nudge every N min while open & goal unmet
   streakFreezeTokens: number;
   frozenDates: string[];
   lastNotifiedDate?: string;
+  lastEveningNotifiedDate?: string;
+  lastMorningNotifiedDate?: string;
+  lastNudgeTimestamp?: number;
 }
 
 export interface PersistedTimerState {

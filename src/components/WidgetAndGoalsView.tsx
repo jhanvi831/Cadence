@@ -11,6 +11,11 @@ import {
   Upload,
 } from 'lucide-react';
 import {DailyNote, GoalSettings} from '../types/study';
+import {
+  getNotificationPermission,
+  requestStudyNotificationPermission,
+  showStudyNotification,
+} from '../utils/notifications';
 import {formatMinutes, StreakStats} from '../utils/studyEngine';
 import {PWAInstallButton} from './PWAInstallButton';
 
@@ -39,9 +44,8 @@ export const WidgetAndGoalsView: React.FC<WidgetAndGoalsViewProps> = ({
   onExportBackup,
   onImportBackup,
 }) => {
-  const [notifStatus, setNotifStatus] = useState<string>(
-    typeof Notification !== 'undefined' ? Notification.permission : 'unsupported'
-  );
+  const [notifStatus, setNotifStatus] = useState<string>(() => getNotificationPermission());
+  const [notifFeedback, setNotifFeedback] = useState<string>('');
   const [importFeedback, setImportFeedback] = useState<string>('');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -51,18 +55,38 @@ export const WidgetAndGoalsView: React.FC<WidgetAndGoalsViewProps> = ({
   );
 
   const requestNotificationAccess = async () => {
-    if (typeof Notification === 'undefined') {
-      setNotifStatus('unsupported');
-      return;
-    }
-    const perm = await Notification.requestPermission();
+    const perm = await requestStudyNotificationPermission();
     setNotifStatus(perm);
     if (perm === 'granted') {
-      new Notification('Cadence Reminders Active', {
-        body: `We will nudge you gently before ${settings.reminderTime} if your study goal is still open.`,
-        icon: '/pwa-192x192.png',
+      const ok = await showStudyNotification('Cadence Reminders Active', {
+        body: `We will nudge you to study before ${settings.reminderTime} if your goal is still open.`,
+        tag: 'cadence-welcome',
       });
+      setNotifFeedback(
+        ok ? 'Alerts enabled! Check your notification tray.' : 'Permission granted.'
+      );
+      window.setTimeout(() => setNotifFeedback(''), 3500);
+    } else if (perm === 'denied') {
+      setNotifFeedback('Notifications are blocked. Enable them in Chrome site settings.');
     }
+  };
+
+  const handleSendTestNotification = async () => {
+    if (getNotificationPermission() !== 'granted') {
+      await requestNotificationAccess();
+      return;
+    }
+    const ok = await showStudyNotification('Time to sit down and study', {
+      body: `Test reminder: ${Math.max(
+        1,
+        settings.dailyGoalMinutes - stats.todayMinutes
+      )}m left for today's goal. You got this!`,
+      tag: 'cadence-test',
+    });
+    setNotifFeedback(
+      ok ? 'Test notification sent!' : 'Could not send notification on this browser.'
+    );
+    window.setTimeout(() => setNotifFeedback(''), 3500);
   };
 
   const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -299,7 +323,7 @@ export const WidgetAndGoalsView: React.FC<WidgetAndGoalsViewProps> = ({
                   Anti-Miss Reminders
                 </h2>
               </div>
-              {notifStatus !== 'granted' && (
+              {notifStatus !== 'granted' ? (
                 <button
                   type="button"
                   onClick={() => void requestNotificationAccess()}
@@ -308,16 +332,31 @@ export const WidgetAndGoalsView: React.FC<WidgetAndGoalsViewProps> = ({
                   <BellRing className="h-3.5 w-3.5" />
                   Enable Alerts
                 </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void handleSendTestNotification()}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 min-h-[36px]"
+                >
+                  <BellRing className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" />
+                  Send Test
+                </button>
               )}
             </div>
 
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
               {notifStatus === 'granted'
-                ? 'Device notifications are enabled while Cadence is open or active in the background.'
+                ? 'Device notifications are active on Android Chrome & desktop while Cadence is open or running in background.'
                 : notifStatus === 'denied'
-                  ? 'Notifications are blocked in browser settings. In-app evening nudges still appear automatically.'
-                  : 'Allow local notifications so Cadence can remind you before the day ends.'}
+                  ? 'Notifications are blocked in browser settings. Enable them in Chrome → Site settings → Notifications.'
+                  : 'Tap Enable Alerts to receive study nudges and timer-complete notifications like a native app.'}
             </p>
+
+            {notifFeedback && (
+              <p className="mt-2 text-xs font-semibold text-teal-700 dark:text-teal-400">
+                {notifFeedback}
+              </p>
+            )}
 
             <div className="mt-4 space-y-4">
               <div className="flex items-center justify-between gap-4">
@@ -330,7 +369,7 @@ export const WidgetAndGoalsView: React.FC<WidgetAndGoalsViewProps> = ({
                     value={settings.reminderTime}
                     onChange={(e) => onUpdateSettings({reminderTime: e.target.value})}
                     aria-label="Evening reminder time"
-                    className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-mono dark:border-slate-700 dark:bg-slate-950"
+                    className="rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs font-mono text-slate-900 dark:border-slate-600 dark:bg-slate-950 dark:text-slate-100"
                   />
                   <input
                     id="evening-reminder-toggle"
@@ -352,7 +391,7 @@ export const WidgetAndGoalsView: React.FC<WidgetAndGoalsViewProps> = ({
                     value={settings.morningKickoffTime}
                     onChange={(e) => onUpdateSettings({morningKickoffTime: e.target.value})}
                     aria-label="Morning kickoff time"
-                    className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-mono dark:border-slate-700 dark:bg-slate-950"
+                    className="rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs font-mono text-slate-900 dark:border-slate-600 dark:bg-slate-950 dark:text-slate-100"
                   />
                   <input
                     id="morning-kickoff-toggle"
@@ -362,6 +401,23 @@ export const WidgetAndGoalsView: React.FC<WidgetAndGoalsViewProps> = ({
                     className="h-5 w-5 accent-teal-600 rounded"
                   />
                 </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-4">
+                <label htmlFor="nudge-interval-select" className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                  Repeat study nudge
+                </label>
+                <select
+                  id="nudge-interval-select"
+                  value={settings.nudgeIntervalMinutes || 0}
+                  onChange={(e) => onUpdateSettings({nudgeIntervalMinutes: Number(e.target.value)})}
+                  className="rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-900 dark:border-slate-600 dark:bg-slate-950 dark:text-slate-100"
+                >
+                  <option value={0}>Off</option>
+                  <option value={60}>Every 1 hour</option>
+                  <option value={120}>Every 2 hours</option>
+                  <option value={180}>Every 3 hours</option>
+                </select>
               </div>
             </div>
           </div>

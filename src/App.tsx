@@ -1,6 +1,7 @@
 import {useEffect, useState} from 'react';
 import {
   BarChart3,
+  BellRing,
   BookOpen,
   LayoutGrid,
   Moon,
@@ -17,6 +18,11 @@ import {WidgetAndGoalsView} from './components/WidgetAndGoalsView';
 import {useOnlineStatus} from './hooks/useOnlineStatus';
 import {useStudyStore} from './hooks/useStudyStore';
 import {AppTab} from './types/study';
+import {
+  getNotificationPermission,
+  requestStudyNotificationPermission,
+  showStudyNotification,
+} from './utils/notifications';
 import {formatMinutes} from './utils/studyEngine';
 
 const NAV_ITEMS: Array<{id: AppTab; label: string; icon: typeof Timer}> = [
@@ -41,6 +47,9 @@ export default function App() {
     saveDailyNote,
     updateSettings,
     addSubject,
+    updateSubject,
+    removeSubject,
+    clearAllSubjects,
     rescueYesterdayStreak,
     toggleSampleData,
     exportBackup,
@@ -51,6 +60,8 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<AppTab>('focus');
   const [selectedNoteDate, setSelectedNoteDate] = useState<string>(todayKey);
   const [floatingWidgetOpen, setFloatingWidgetOpen] = useState<boolean>(false);
+  const [notifPerm, setNotifPerm] = useState<string>(() => getNotificationPermission());
+  const [notifPromptDismissed, setNotifPromptDismissed] = useState<boolean>(false);
 
   // Handle Android home-screen shortcut URL actions
   useEffect(() => {
@@ -195,6 +206,43 @@ export default function App() {
           </div>
         )}
 
+        {/* One-Tap Study Reminders Prompt (when permission hasn't been asked yet) */}
+        {notifPerm === 'default' && !notifPromptDismissed && (
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-teal-200 bg-teal-50 px-4 py-3 text-xs sm:text-sm text-teal-950 dark:border-teal-900/60 dark:bg-teal-950/35 dark:text-teal-100">
+            <div className="flex items-center gap-2.5">
+              <BellRing className="h-4 w-4 text-teal-600 dark:text-teal-400 shrink-0" />
+              <span>Turn on study alerts to get timer-end chimes and daily reminders on your phone.</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setNotifPromptDismissed(true)}
+                className="rounded-xl px-3 py-1.5 text-xs font-semibold text-teal-800 hover:bg-teal-100 dark:text-teal-200 dark:hover:bg-teal-900/50"
+              >
+                Later
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  void (async () => {
+                    const next = await requestStudyNotificationPermission();
+                    setNotifPerm(next);
+                    if (next === 'granted') {
+                      void showStudyNotification('Study reminders enabled', {
+                        body: 'Cadence will nudge you before your day ends and notify you when timers finish.',
+                        tag: 'cadence-enabled',
+                      });
+                    }
+                  })();
+                }}
+                className="rounded-xl bg-teal-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-700 whitespace-nowrap"
+              >
+                Enable Alerts
+              </button>
+            </div>
+          </div>
+        )}
+
         {activeTab === 'focus' && (
           <FocusWorkspace
             subjects={store.subjects}
@@ -208,6 +256,9 @@ export default function App() {
             onAddSession={addSession}
             onDeleteSession={deleteSession}
             onAddSubject={addSubject}
+            onUpdateSubject={updateSubject}
+            onRemoveSubject={removeSubject}
+            onClearAllSubjects={clearAllSubjects}
             onRescueStreak={rescueYesterdayStreak}
             onOpenNotes={() => {
               setSelectedNoteDate(todayKey);

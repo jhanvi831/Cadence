@@ -107,13 +107,28 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
       totals[s.subjectId] = (totals[s.subjectId] || 0) + s.durationMinutes;
     }
     const grandTotal = Math.max(1, Object.values(totals).reduce((a, b) => a + b, 0));
-    return subjects
-      .map((subj) => ({
-        ...subj,
-        minutes: totals[subj.id] || 0,
-        pct: Math.round(((totals[subj.id] || 0) / grandTotal) * 100),
-      }))
-      .sort((a, b) => b.minutes - a.minutes);
+    const knownIds = new Set(subjects.map((subj) => subj.id));
+    const rows = subjects.map((subj) => ({
+      ...subj,
+      minutes: totals[subj.id] || 0,
+      pct: Math.round(((totals[subj.id] || 0) / grandTotal) * 100),
+    }));
+
+    let otherMinutes = 0;
+    for (const [subjId, mins] of Object.entries(totals)) {
+      if (!knownIds.has(subjId)) otherMinutes += mins;
+    }
+    if (otherMinutes > 0 || rows.length === 0) {
+      rows.push({
+        id: 'general',
+        name: 'General Study',
+        color: '#64748b',
+        minutes: otherMinutes,
+        pct: Math.round((otherMinutes / grandTotal) * 100),
+      });
+    }
+
+    return rows.sort((a, b) => b.minutes - a.minutes);
   }, [sessions, subjects]);
 
   const timeInsights = useMemo(
